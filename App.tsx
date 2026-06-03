@@ -18,6 +18,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import { formatPhoneNumber } from './utils/phone';
+import { fetchMovilnetBalance } from './services/movilnetService';
 
 export default function App() {
   const [prefijo, setPrefijo] = useState('0416');
@@ -55,14 +57,7 @@ export default function App() {
     }
   };
 
-  const formatPhoneNumber = (number: string) => {
-    if (number.length === 11) {
-      return `${number.substring(0, 4)}-${number.substring(4)}`;
-    }
-    return number;
-  };
-
-  const handleSetDefault = async (number: string) => {
+    const handleSetDefault = async (number: string) => {
     try {
       if (defaultNumber === number) {
         await AsyncStorage.removeItem('@default_number');
@@ -106,50 +101,13 @@ export default function App() {
     Keyboard.dismiss();
 
     try {
-      let response;
-      const fetchConfig = {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'Mozilla/5.0 (Linux; Android 10; SM-G960U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.181 Mobile Safari/537.36',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-          'Origin': 'http://www.movilnet.com.ve',
-          'Referer': 'http://www.movilnet.com.ve/consultarabono/Balance'
-        },
-        body: `telefono=${targetNumber}`,
-      };
-
-      try {
-        response = await fetch('http://www.movilnet.com.ve/consultarabono/Chek?watch=c', fetchConfig);
-      } catch (e) {
-        // Fallback: If DNS or standard routing fails inside Emulator, connect by direct IP
-        response = await fetch('http://190.76.240.244/consultarabono/Chek?watch=c', {
-          ...fetchConfig,
-          headers: { ...fetchConfig.headers, 'Host': 'www.movilnet.com.ve' }
-        });
-      }
-
-      const html = await response.text();
-
-      const saldoMatch = html.match(/Saldo Bs\.:\s*<\/span>\s*(.*?)\s*<\/div>/i);
-      const estadoMatch = html.match(/Estado\s*:\s*<\/span>\s*(.*?)\s*<\/div>/i);
-      const corteMatch = html.match(/D&iacute;a de corte:\s*<\/span>\s*(.*?)\s*<\/div>/i);
-
-      if (saldoMatch) {
-        setData({
-          saldo: saldoMatch[1].trim(),
-          estado: estadoMatch ? estadoMatch[1].trim() : 'Desconocido',
-          corte: corteMatch ? corteMatch[1].trim() : 'Desconocido',
-        });
-
-        // Si la consulta fue exitosa, lo guardamos automáticamente en recientes
-        addToRecents(targetNumber);
-      } else {
-        setError('No se pudo obtener el saldo. Verifica el número.');
-      }
+      const result = await fetchMovilnetBalance(targetNumber);
+      setData(result);
+      // Si la consulta fue exitosa, lo guardamos automáticamente en recientes
+      addToRecents(targetNumber);
     } catch (err: any) {
       console.error("Fetch error details:", err);
-      setError(`Error de red: ${err.message || 'Desconocido'}`);
+      setError(err.message || 'Error de red');
     } finally {
       setLoading(false);
     }
